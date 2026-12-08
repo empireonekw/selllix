@@ -9,6 +9,8 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  // scripts/deploy.sh builds into .next-build so the live site keeps serving .next
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   images: {
     // eBay listing photos
