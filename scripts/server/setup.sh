@@ -105,6 +105,9 @@ set_default EBAY_VERIFICATION_TOKEN "$(openssl rand -hex 24)"
 set_default EBAY_DELETION_ENDPOINT "https://$DOMAIN/api/ebay/notifications"
 FIX="Run setup again and type new to paste a fixed env (or: nano $APP_DIR/.env.local)."
 grep -qE '^MONGODB_URI=.+' .env.local || die "MONGODB_URI is empty. $FIX"
+# The PC's own .env.local is for local testing (in-memory database, localhost).
+grep -qE '^(NEXT_PUBLIC_SITE_URL=.*(localhost|127\.0\.0\.1)|MONGODB_URI=.*:27030/|EBAY_VERIFICATION_TOKEN=local_test)' .env.local &&
+  die "This is the PC's local TEST env (localhost / test database), not the server one. Run setup again, type new, and paste D:\\LET RANK\\Selllix\\.env.server instead."
 grep -qE '^MONGODB_URI=["'"'"']?mongodb(\+srv)?://[^/]+/[^/?"'"'"']+' .env.local ||
   die "MONGODB_URI has no database name, so MongoDB would use \"test\". Put /selllix after the host. $FIX"
 # Never share a database with Rankkw, Printoutly or the guest post site.
