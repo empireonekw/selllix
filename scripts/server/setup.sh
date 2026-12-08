@@ -5,8 +5,8 @@
 #   git clone https://github.com/empireonekw/selllix.git /www/wwwroot/selllix
 #   bash /www/wwwroot/selllix/scripts/server/setup.sh
 #
-# Installs Node.js + PM2 if missing, writes .env.local (makes the secret keys
-# itself and asks for the MongoDB address and eBay keys), builds and starts the
+# Installs Node.js + PM2 if missing, asks you to paste the env (D:\LET RANK\Selllix\.env.server,
+# empty secret keys are made here), builds and starts the
 # site as PM2 app `selllix` on 127.0.0.1:5200, and puts nginx in front for
 # selllix.com (Cloudflare connects to it on port 443). Other sites on this server
 # and anything on port 80 are left untouched.
@@ -68,43 +68,51 @@ fi
 
 # ---------------------------------------------------------------- 2. settings
 say "2/6 Settings (.env.local)"
+NEW_ENV=1
 if [ -f .env.local ]; then
-  echo "Keeping the existing $APP_DIR/.env.local"
-else
-  ask() { local v; read -r -p "$1" v </dev/tty; printf '%s' "$v"; }
-  echo "The secret keys are made for you. Answer the questions below (Enter skips an optional one)."
-  MONGO=""
-  while [ -z "$MONGO" ]; do MONGO=$(ask "MongoDB address (mongodb+srv://.../selllix?...): "); done
-  EBAY_ENV=$(ask "eBay keys are [sandbox] or production: "); EBAY_ENV=${EBAY_ENV:-sandbox}
-  [ "$EBAY_ENV" = production ] || EBAY_ENV=sandbox
-  EBAY_ID=$(ask "eBay App ID / Client ID (optional): ")
-  read -r -s -p "eBay Cert ID / Client Secret (optional, hidden): " EBAY_SECRET </dev/tty; echo
-  EBAY_RU=$(ask "eBay RuName (optional): ")
-  umask 077
-  {
-    echo "NEXT_PUBLIC_SITE_URL=https://$DOMAIN"
-    echo "NEXT_PUBLIC_SUPPORT_EMAIL=support@$DOMAIN"
-    printf 'MONGODB_URI=%s\n' "$MONGO"
-    echo "SESSION_SECRET=$(openssl rand -hex 32)"
-    echo "TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)"
-    echo "EBAY_ENV=$EBAY_ENV"
-    printf 'EBAY_CLIENT_ID=%s\n' "$EBAY_ID"
-    printf 'EBAY_CLIENT_SECRET=%s\n' "$EBAY_SECRET"
-    printf 'EBAY_RU_NAME=%s\n' "$EBAY_RU"
-    echo "EBAY_MARKETPLACE=EBAY_US"
-    echo "EBAY_VERIFICATION_TOKEN=$(openssl rand -hex 24)"
-    echo "EBAY_DELETION_ENDPOINT=https://$DOMAIN/api/ebay/notifications"
-  } > .env.local
-  chmod 600 .env.local
-  echo "Saved $APP_DIR/.env.local (edit later with: nano $APP_DIR/.env.local, then pm2 restart $APP)"
+  A=""; read -r -p "A saved .env.local exists. Press Enter to keep it, or type new and Enter to paste a new one: " A </dev/tty || true
+  [ "$A" = new ] || NEW_ENV=0
 fi
-grep -qE '^MONGODB_URI=.+' .env.local || die "MONGODB_URI is empty in .env.local."
-grep -qE '^MONGODB_URI=mongodb(\+srv)?://[^/]+/[^/?]+' .env.local ||
-  die "MONGODB_URI has no database name, so MongoDB would use \"test\". Put /selllix after the host (nano .env.local)."
+if [ "$NEW_ENV" = 1 ]; then
+  echo "Open D:\LET RANK\Selllix\.env.server on your PC, copy ALL of it,"
+  echo "paste it here, then press Enter and Ctrl+D."
+  umask 077
+  cat </dev/tty | tr -d '\r' > .env.local.tmp
+  grep -q '^MONGODB_URI=' .env.local.tmp || { rm -f .env.local.tmp; die "That did not look like the env file (no MONGODB_URI). Run this again."; }
+  mv .env.local.tmp .env.local
+  echo "Saved $APP_DIR/.env.local"
+else
+  echo "Keeping the existing $APP_DIR/.env.local"
+fi
+chmod 600 .env.local
+sed -i 's/\r$//' .env.local
+# Anything missing or empty is filled in: secret keys are made here, the rest
+# gets its default. Values you pasted are never changed.
+[ -n "$(tail -c1 .env.local)" ] && echo >> .env.local
+set_default() {
+  grep -qE "^$1=.+" .env.local && return 0
+  sed -i "/^$1=/d" .env.local
+  printf '%s=%s\n' "$1" "$2" >> .env.local
+  echo "Added $1"
+}
+set_default NEXT_PUBLIC_SITE_URL "https://$DOMAIN"
+set_default NEXT_PUBLIC_SUPPORT_EMAIL "support@$DOMAIN"
+set_default SESSION_SECRET "$(openssl rand -hex 32)"
+set_default TOKEN_ENCRYPTION_KEY "$(openssl rand -hex 32)"
+set_default EBAY_ENV sandbox
+set_default EBAY_MARKETPLACE EBAY_US
+set_default EBAY_VERIFICATION_TOKEN "$(openssl rand -hex 24)"
+set_default EBAY_DELETION_ENDPOINT "https://$DOMAIN/api/ebay/notifications"
+FIX="Run setup again and type new to paste a fixed env (or: nano $APP_DIR/.env.local)."
+grep -qE '^MONGODB_URI=.+' .env.local || die "MONGODB_URI is empty. $FIX"
+grep -qE '^MONGODB_URI=["'"'"']?mongodb(\+srv)?://[^/]+/[^/?"'"'"']+' .env.local ||
+  die "MONGODB_URI has no database name, so MongoDB would use \"test\". Put /selllix after the host. $FIX"
 # Never share a database with Rankkw, Printoutly or the guest post site.
-grep -qE '^MONGODB_URI=[^?]*/(rankkw[a-z_]*|test|guestpost|printoutly)(\?|$)' .env.local &&
-  die "MONGODB_URI points at another site's database. Use /selllix as the database name (nano .env.local)."
-grep -qE '^EBAY_CLIENT_ID=.+' .env.local || warn "EBAY_CLIENT_ID is empty: the site runs, but eBay tools fail until you add the keys (nano .env.local, then pm2 restart $APP)."
+grep -qE '^MONGODB_URI=[^?]*/(rankkw[a-z_]*|test|guestpost|printoutly)(\?|["'"'"']?$)' .env.local &&
+  die "MONGODB_URI points at another site's database. Use /selllix as the database name. $FIX"
+for K in EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_RU_NAME; do
+  grep -qE "^$K=.+" .env.local || warn "$K is empty: the site runs, but eBay sign-in and tools fail until you add it (nano $APP_DIR/.env.local, then pm2 restart $APP)."
+done
 
 # ---------------------------------------------------------------- 3. build + run
 say "3/6 Building and starting (a few minutes)"
