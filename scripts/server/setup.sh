@@ -99,7 +99,7 @@ else
   echo "Saved $APP_DIR/.env.local (edit later with: nano $APP_DIR/.env.local, then pm2 restart $APP)"
 fi
 grep -qE '^MONGODB_URI=.+' .env.local || die "MONGODB_URI is empty in .env.local."
-grep -qE "^MONGODB_URI=mongodb(+srv)?://[^/]+/[^/?]+" .env.local ||
+grep -qE '^MONGODB_URI=mongodb(\+srv)?://[^/]+/[^/?]+' .env.local ||
   die "MONGODB_URI has no database name, so MongoDB would use \"test\". Put /selllix after the host (nano .env.local)."
 # Never share a database with Rankkw, Printoutly or the guest post site.
 grep -qE '^MONGODB_URI=[^?]*/(rankkw[a-z_]*|test|guestpost|printoutly)(\?|$)' .env.local &&
